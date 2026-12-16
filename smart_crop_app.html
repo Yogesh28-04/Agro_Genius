@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Crop Recommendation — Live Weather + Soil</title>
+<style>
+  :root{
+    --bg:#0f1f14; --card:#ffffff; --ink:#14261a; --muted:#5b6b5f;
+    --green:#2e7d32; --green2:#66bb6a; --lime:#aed581; --amber:#f9a825; --red:#d32f2f;
+    --line:#e2ebe2; --soft:#f3f8f2; --radius:16px;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(160deg,#0f1f14,#173622 55%,#1d4430);color:var(--ink);min-height:100vh;padding:22px 14px 40px}
+  .wrap{max-width:1060px;margin:0 auto}
+  header{text-align:center;color:#fff;margin-bottom:20px}
+  header .badge{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);padding:5px 12px;border-radius:999px;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px}
+  header h1{font-size:clamp(1.7rem,4.4vw,2.6rem);line-height:1.15}
+  header p{opacity:.88;max-width:640px;margin:8px auto 0;font-size:.98rem}
+  .statusbar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+  .pill{font-size:.8rem;font-weight:600;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.12);color:#dff3e0;border:1px solid rgba(255,255,255,.2)}
+  .pill.live{background:#1b5e20;border-color:#2e7d32;color:#fff}
+  .pill.warn{background:#7a5b00;border-color:#a97c00;color:#fff}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border-radius:var(--radius);padding:20px;box-shadow:0 14px 34px rgba(0,0,0,.28)}
+  .card.full{grid-column:1/-1}
+  .card h2{font-size:1.12rem;display:flex;align-items:center;gap:9px;margin-bottom:4px}
+  .sub{color:var(--muted);font-size:.86rem;margin-bottom:14px;line-height:1.45}
+  .icon{width:30px;height:30px;border-radius:9px;background:var(--soft);display:inline-flex;align-items:center;justify-content:center;font-size:1rem;flex:none}
+  label.f{display:block;font-size:.82rem;font-weight:700;color:#3d5443;margin:12px 0 5px}
+  input[type=text],input[type=number],select{width:100%;padding:11px 12px;border:2px solid var(--line);border-radius:10px;font-size:.95rem;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:none;border-color:var(--green2);box-shadow:0 0 0 3px rgba(102,187,106,.22)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .btn{border:none;border-radius:11px;padding:12px 18px;font-size:.95rem;font-weight:700;cursor:pointer;transition:.15s}
+  .btn.primary{background:linear-gradient(135deg,var(--green),#43a047);color:#fff;width:100%;margin-top:16px}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .btn.ghost{background:var(--soft);color:var(--green);border:1.5px solid var(--line)}
+  .btn.ghost:hover{border-color:var(--green2)}
+  .btnrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .btnrow .btn{flex:1}
+  .geo-row{display:flex;gap:10px}
+  .geo-row input{flex:1}
+  .hint{font-size:.78rem;color:var(--muted);margin-top:6px;line-height:1.45}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+  .stat{background:var(--soft);border:1.5px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+  .stat .v{font-size:1.28rem;font-weight:800;color:var(--green)}
+  .stat .k{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-top:2px}
+  .stat .s{font-size:.72rem;color:var(--muted);margin-top:2px}
+  .source-tag{display:inline-block;font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:8px;vertical-align:middle}
+  .src-live{background:#e8f5e9;color:#2e7d32}
+  .src-fallback{background:#fff4e0;color:#8d6e00}
+  .notices{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+  .notice{border-radius:10px;padding:10px 13px;font-size:.85rem;line-height:1.45;display:none}
+  .notice.show{display:block}
+  .notice.info{background:#eef6ff;border:1px solid #bbdcff;color:#134a7a}
+  .notice.ok{background:#eaf7ec;border:1px solid #a9d8b0;color:#1d5c28}
+  .notice.warn{background:#fff7e8;border:1px solid #f0d48a;color:#7a5b00}
+  .slider-block{margin-top:14px}
+  .slider-head{display:flex;justify-content:space-between;align-items:baseline}
+  .slider-head label{font-size:.85rem;font-weight:700}
+  .slider-val{font-weight:800;color:var(--green);font-size:1rem}
+  .slider-val small{color:var(--muted);font-weight:600;font-size:.72rem}
+  input[type=range]{width:100%;accent-color:var(--green);height:28px;cursor:pointer}
+  .scale{display:flex;justify-content:space-between;font-size:.68rem;color:var(--muted);margin-top:-4px}
+  .presets{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 4px}
+  .chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:.8rem;font-weight:650;cursor:pointer;color:#35503c}
+  .chip:hover,.chip.active{border-color:var(--green);background:#eaf7ec;color:var(--green)}
+  .phmeter{margin-top:12px}
+  .phbar{height:12px;border-radius:999px;background:linear-gradient(90deg,#e53935,#fb8c00,#fdd835,#7cb342,#43a047,#00acc1,#3949ab,#6a1b9a);position:relative}
+  .phmarker{position:absolute;top:-4px;width:4px;height:20px;background:#111;border-radius:2px;transform:translateX(-50%);transition:left .5s}
+  .soilbars{margin-top:6px}
+  .soilbar{margin:10px 0}
+  .soilbar .t{display:flex;justify-content:space-between;font-size:.82rem;font-weight:650}
+  .track{height:11px;background:#e8efe8;border-radius:999px;overflow:hidden;margin-top:4px}
+  .fill{height:100%;border-radius:999px;transition:width .6s}
+  .results-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px}
+  .crop-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+  @media(max-width:760px){.crop-grid{grid-template-columns:1fr}}
+  .crop-card{border:2px solid var(--line);border-radius:14px;padding:18px;background:linear-gradient(180deg,#fff,#f7fbf7);position:relative;overflow:hidden}
+  .crop-card.top{border-color:var(--green)}
+  .rank{position:absolute;top:0;right:0;background:var(--green);color:#fff;font-size:.7rem;font-weight:800;padding:5px 12px;border-radius:0 12px 0 12px;text-transform:uppercase;letter-spacing:.05em}
+  .crop-card.second .rank{background:#558b2f}
+  .crop-card.third .rank{background:#8d9b8d}
+  .emoji{font-size:2.2rem}
+  .crop-name{font-size:1.35rem;font-weight:800;margin:6px 0 2px;text-transform:capitalize}
+  .suit{font-size:2rem;font-weight:800;color:var(--green);line-height:1}
+  .suit small{font-size:.85rem;color:var(--muted);font-weight:700}
+  .bar{height:10px;background:#e6efe6;border-radius:999px;overflow:hidden;margin:10px 0}
+  .bar>div{height:100%;background:linear-gradient(90deg,var(--green2),var(--green));border-radius:999px;transition:width .7s}
+  .crop-meta{font-size:.83rem;color:var(--muted);line-height:1.55}
+  .crop-meta b{color:var(--ink)}
+  .demand{display:inline-block;margin-top:9px;font-size:.75rem;font-weight:800;padding:4px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em}
+  .d-high{background:#e8f5e9;color:#2e7d32}
+  .d-med{background:#fff4e0;color:#8d6e00}
+  .d-low{background:#fdeaea;color:#b71c1c}
+  .why{font-size:.82rem;background:var(--soft);border-radius:9px;padding:9px 11px;margin-top:10px;line-height:1.5;color:#33513b}
+  .empty-state{text-align:center;color:var(--muted);padding:26px 10px;font-size:.95rem;line-height:1.6}
+  .spin{display:inline-block;width:16px;height:16px;border:3px solid #cfe3cf;border-top-color:var(--green);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-3px;margin-right:8px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .loading{display:none;font-size:.88rem;color:var(--green);font-weight:650;margin-top:10px}
+  .loading.show{display:block}
+  footer{color:#bcd6bf;text-align:center;font-size:.8rem;margin-top:18px;line-height:1.6;padding:0 10px}
+  footer a{color:#cfe8cf}
+  .derived{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .derived .tag{background:var(--soft);border:1.5px solid var(--line);border-radius:999px;padding:5px 12px;font-size:.8rem;font-weight:650}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge">🌾 AI Crop Recommendation</div>
+    <h1>Smart Crop Recommendation System</h1>
+    <p>Type your city — live weather and soil data are fetched automatically. Adjust the nutrients, and get the top 3 crops best suited for your farm, with suitability scores and market demand.</p>
+    <div class="statusbar">
+      <span class="pill" id="pillWeather">Weather: idle</span>
+      <span class="pill" id="pillSoil">Soil: idle</span>
+      <span class="pill" id="pillN">Nitrogen: using preset</span>
+    </div>
+  </header>
+
+  <div class="notices">
+    <div class="notice info" id="noticeInfo"></div>
+    <div class="notice ok" id="noticeOk"></div>
+    <div class="notice warn" id="noticeWarn"></div>
+  </div>
+
+  <div class="grid">
+    <!-- 1. LOCATION & LIVE WEATHER -->
+    <section class="card">
+      <h2><span class="icon">📍</span> 1. Location &amp; Live Weather</h2>
+      <p class="sub">Select your state and city in India. Live temperature, humidity and annual rainfall are fetched free from Open-Meteo — no API key needed. If the network is blocked, realistic preset data is used automatically.</p>
+
+      <div class="row2">
+        <div>
+          <label class="f" for="stateSelect">State</label>
+          <select id="stateSelect"></select>
+        </div>
+        <div>
+          <label class="f" for="citySelect">City / District</label>
+          <select id="citySelect" disabled></select>
+        </div>
+      </div>
+      <input type="hidden" id="cityInput" value="">
+      <div id="geoResult"></div>
+      <div id="geoLoading" class="loading" style="display:none"><span class="spin"></span>Locating…</div>
+      <div class="hint" style="margin-top:8px">Or use <b>🎯 GPS</b> to auto-detect your current location (works anywhere in India).</div>
+      <div class="btnrow" style="margin-top:10px">
+        <button class="btn ghost" id="gpsBtn" type="button" style="flex:1" title="Use my GPS location">🎯 GPS</button>
+        <button class="btn primary" id="fetchBtn" type="button" style="flex:1">🌦️ Fetch Live Weather &amp; Soil</button>
+      </div>
+      <div class="loading" id="fetchLoading"><span class="spin"></span>Fetching live data…</div>
+
+      <div class="stats" style="margin-top:16px">
+        <div class="stat"><div class="v" id="stTemp">—</div><div class="k">Temperature</div><div class="s" id="stTempS">live °C</div></div>
+        <div class="stat"><div class="v" id="stHum">—</div><div class="k">Humidity</div><div class="s">% relative</div></div>
+        <div class="stat"><div class="v" id="stRain">—</div><div class="k">Annual Rainfall</div><div class="s" id="stRainS">mm/year (auto)</div></div>
+      </div>
+
+      <div class="derived" id="derivedTags"></div>
+    </section>
+
+    <!-- 2. SOIL TYPE & pH -->
+    <section class="card">
+      <h2><span class="icon">🪱</span> 2. Soil Type &amp; Soil pH <span class="source-tag src-fallback" id="soilSourceTag">preset</span></h2>
+      <p class="sub">Sand / silt / clay are auto-estimated from SoilGrids (ISRIC) for your coordinates, then classified into a soil type. Soil pH (phh2o) is auto-filled too — override it anytime with the manual dropdown/slider.</p>
+
+      <div class="soilbars" id="soilBars">
+        <div class="soilbar"><div class="t"><span>🏖️ Sand</span><span id="sandVal">—</span></div><div class="track"><div class="fill" id="sandFill" style="width:0%;background:#e8c872"></div></div></div>
+        <div class="soilbar"><div class="t"><span>🌫️ Silt</span><span id="siltVal">—</span></div><div class="track"><div class="fill" id="siltFill" style="width:0%;background:#a1887f"></div></div></div>
+        <div class="soilbar"><div class="t"><span>🧱 Clay</span><span id="clayVal">—</span></div><div class="track"><div class="fill" id="clayFill" style="width:0%;background:#8d6e63"></div></div></div>
+      </div>
+
+      <div class="row2">
+        <div>
+          <label class="f" for="soilTypeSelect">Soil type (auto — override anytime)</label>
+          <select id="soilTypeSelect">
+            <option value="loam">Loam</option>
+            <option value="clay">Clay</option>
+            <option value="sandy">Sandy</option>
+            <option value="silt">Silt</option>
+            <option value="peaty">Peaty</option>
+          </select>
+        </div>
+        <div>
+          <label class="f" for="phSelect">Soil pH class (manual override)</label>
+          <select id="phSelect">
+            <option value="5.0">Strongly acidic (~5.0)</option>
+            <option value="5.8">Acidic (~5.8)</option>
+            <option value="6.5" selected>Neutral (~6.5)</option>
+            <option value="7.2">Slightly alkaline (~7.2)</option>
+            <option value="7.9">Alkaline (~7.9)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="phmeter">
+        <div class="slider-head"><label>Soil pH (phh2o)</label><span class="slider-val"><span id="phVal">6.5</span> <small id="phClass">neutral</small></span></div>
+        <div class="phbar"><div class="phmarker" id="phMarker" style="left:50%"></div></div>
+        <input type="range" id="phSlider" min="4.0" max="9.0" step="0.1" value="6.5" style="margin-top:8px">
+        <div class="scale"><span>4.0 acidic</span><span>6.5 neutral</span><span>9.0 alkaline</span></div>
+      </div>
+    </section>
+
+    <!-- 3. NPK -->
+    <section class="card full">
+      <h2><span class="icon">🧪</span> 3. NPK Nutrients</h2>
+      <p class="sub">Nitrogen is pre-filled from SoilGrids when live soil data loads. Use the sliders to adjust N, P, K — or tap a soil-type preset to fill all three at once. Changing the soil type above also updates these presets.</p>
+
+      <div class="presets" id="npkPresets"></div>
+
+      <div class="grid" style="gap:10px 28px">
+        <div class="slider-block">
+          <div class="slider-head"><label for="nSlider">Nitrogen (N)</label><span class="slider-val"><span id="nVal">85</span> <small>ppm</small></span></div>
+          <input type="range" id="nSlider" min="0" max="300" step="1" value="85">
+          <div class="scale"><span>0 depleted</span><span>300 rich</span></div>
+        </div>
+        <div class="slider-block">
+          <div class="slider-head"><label for="pSlider">Phosphorus (P)</label><span class="slider-val"><span id="pVal">50</span> <small>ppm</small></span></div>
+          <input type="range" id="pSlider" min="0" max="200" step="1" value="50">
+          <div class="scale"><span>0 depleted</span><span>200 rich</span></div>
+        </div>
+        <div class="slider-block">
+          <div class="slider-head"><label for="kSlider">Potassium (K)</label><span class="slider-val"><span id="kVal">70</span> <small>ppm</small></span></div>
+          <input type="range" id="kSlider" min="0" max="300" step="1" value="70">
+          <div class="scale"><span>0 depleted</span><span>300 rich</span></div>
+        </div>
+        <div class="slider-block">
+          <div class="slider-head"><label for="tempSlider">Temperature (manual tune)</label><span class="slider-val"><span id="tempVal">27</span> <small>°C</small></span></div>
+          <input type="range" id="tempSlider" min="5" max="42" step="0.5" value="27">
+          <div class="scale"><span>5°C cool</span><span>42°C hot</span></div>
+        </div>
+      </div>
+
+      <div class="btnrow">
+        <button class="btn ghost" id="presetBtn" type="button">↺ Reset to soil preset</button>
+        <button class="btn primary" id="recommendBtn" type="button" style="margin-top:0">🌱 Recommend Crops</button>
+      </div>
+    </section>
+
+    <!-- RESULTS -->
+    <section class="card full">
+      <div class="results-head">
+        <h2><span class="icon">🏆</span> Top 3 Recommended Crops</h2>
+        <span class="hint" id="resultContext">Press “Recommend Crops” — results update live as you move the sliders.</span>
+      </div>
+      <div id="resultsArea">
+        <div class="empty-state">🌱<br>No recommendation yet.<br>Fetch your location above (or just press <b>Recommend Crops</b> with the presets) to see your top 3 crops with suitability % and market demand.</div>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (free, no key) ·
+    Soil: PixelGust SoilGrids API / ISRIC SoilGrids 2.0 (CC BY 4.0) ·
+    Crop suitability uses the trained profiles from your Python model (<code>data_generator.py</code>), computed in-browser so the page works even if the preview blocks the local server.<br>
+    SoilGrids values are 250&nbsp;m model estimates, not farm measurements — verify with a soil test before major decisions.
+  </footer>
+</div>
+
+<script>
+/* ============================== CROP PROFILES (from your trained model) ============================== */
+const CROP_PROFILES = {
+  rice:      {temp:[20,35], rain:[1000,2000], ph:[5.5,7.0], N:[80,150],  P:[40,80],  K:[40,120],  yieldF:0.90, emoji:'🌾', demand:0.92, demandLabel:'Very High', season:'monsoon', regions:['tropical','subtropical']},
+  wheat:     {temp:[10,25], rain:[500,1000],  ph:[6.0,7.5], N:[60,120],  P:[30,60],  K:[30,90],   yieldF:0.80, emoji:'🌾', demand:0.88, demandLabel:'High',      season:'winter',  regions:['temperate','subtropical']},
+  maize:     {temp:[18,30], rain:[500,1000],  ph:[5.5,7.0], N:[70,140],  P:[30,70],  K:[40,100],  yieldF:0.85, emoji:'🌽', demand:0.85, demandLabel:'High',      season:'summer',  regions:['subtropical','temperate','tropical']},
+  soybean:   {temp:[18,28], rain:[400,800],   ph:[6.0,7.0], N:[50,100],  P:[25,50],  K:[25,70],   yieldF:0.75, emoji:'🫘', demand:0.80, demandLabel:'High',      season:'spring',  regions:['subtropical','temperate']},
+  potato:    {temp:[15,25], rain:[400,600],   ph:[5.0,6.5], N:[40,80],   P:[30,60],  K:[50,100],  yieldF:0.70, emoji:'🥔', demand:0.78, demandLabel:'High',      season:'winter',  regions:['temperate','mountain']},
+  cotton:    {temp:[20,30], rain:[500,1200],  ph:[6.0,7.5], N:[30,60],   P:[20,40],  K:[40,80],   yieldF:0.80, emoji:'☁️', demand:0.72, demandLabel:'Medium',    season:'monsoon', regions:['tropical','subtropical','arid']},
+  coffee:    {temp:[15,25], rain:[1500,2500], ph:[5.5,6.5], N:[40,80],   P:[30,60],  K:[30,60],   yieldF:0.65, emoji:'☕', demand:0.62, demandLabel:'Medium',    season:'monsoon', regions:['tropical','mountain','subtropical']},
+  tea:       {temp:[10,25], rain:[1500,3000], ph:[4.5,5.5], N:[50,100],  P:[25,50],  K:[40,80],   yieldF:0.60, emoji:'🍵', demand:0.58, demandLabel:'Medium',    season:'spring',  regions:['mountain','tropical','subtropical']},
+  coconut:   {temp:[22,35], rain:[1500,3000], ph:[5.0,6.5], N:[60,120],  P:[40,80],  K:[80,150],  yieldF:0.95, emoji:'🥥', demand:0.70, demandLabel:'Medium',    season:'monsoon', regions:['tropical']},
+  jute:      {temp:[20,35], rain:[1000,2000], ph:[5.5,7.0], N:[50,100],  P:[30,60],  K:[30,80],   yieldF:0.80, emoji:'🧶', demand:0.52, demandLabel:'Medium',    season:'monsoon', regions:['tropical','subtropical']},
+  millet:    {temp:[20,35], rain:[300,800],   ph:[5.5,7.0], N:[40,80],   P:[20,40],  K:[20,60],   yieldF:0.70, emoji:'🌾', demand:0.66, demandLabel:'Medium',    season:'summer',  regions:['arid','tropical','subtropical']},
+  sugarcane: {temp:[20,35], rain:[1200,2000], ph:[5.5,7.0], N:[100,200], P:[50,100], K:[100,200], yieldF:0.95, emoji:'🎋', demand:0.84, demandLabel:'High',      season:'summer',  regions:['tropical','subtropical']}
+};
+const SOIL_NPK_PRESETS = {
+  clay:  {N:85, P:50, K:70, label:'Clay'},
+  sandy: {N:45, P:25, K:40, label:'Sandy'},
+  loam:  {N:70, P:40, K:55, label:'Loam'},
+  silt:  {N:60, P:35, K:50, label:'Silt'},
+  peaty: {N:100,P:45, K:65, label:'Peaty'}
+};
+
+/* ============================== INDIA STATES & CITIES ============================== */
+const INDIA_STATES = {
+  "Andhra Pradesh": ["Visakhapatnam", "Vijayawada", "Guntur", "Nellore", "Kurnool", "Rajahmundry", "Tirupati"],
+  "Arunachal Pradesh": ["Itanagar", "Naharlagun", "Pasighat", "Tezpur"],
+  "Assam": ["Guwahati", "Silchar", "Dibrugarh", "Jorhat", "Nagaon", "Tezpur"],
+  "Bihar": ["Patna", "Gaya", "Bhagalpur", "Muzaffarpur", "Purnia", "Darbhanga", "Arrah"],
+  "Chhattisgarh": ["Raipur", "Bhilai", "Bilaspur", "Korba", "Durg", "Rajnandgaon"],
+  "Goa": ["Panaji", "Margao", "Vasco da Gama", "Mapusa", "Ponda"],
+  "Gujarat": ["Ahmedabad", "Surat", "Vadodara", "Rajkot", "Bhavnagar", "Jamnagar", "Junagadh", "Gandhinagar"],
+  "Haryana": ["Gurugram", "Faridabad", "Panipat", "Ambala", "Yamunanagar", "Rohtak", "Hisar", "Karnal"],
+  "Himachal Pradesh": ["Shimla", "Dharamshala", "Manali", "Solan", "Mandi", "Kullu"],
+  "Jharkhand": ["Ranchi", "Jamshedpur", "Dhanbad", "Bokaro", "Deoghar", "Hazaribagh"],
+  "Karnataka": ["Bengaluru", "Mysuru", "Hubballi-Dharwad", "Mangaluru", "Belagavi", "Kalaburagi", "Davanagere", "Ballari"],
+  "Kerala": ["Thiruvananthapuram", "Kochi", "Kozhikode", "Thrissur", "Kollam", "Palakkad", "Alappuzha"],
+  "Madhya Pradesh": ["Bhopal", "Indore", "Gwalior", "Jabalpur", "Ujjain", "Sagar", "Dewas", "Satna"],
+  "Maharashtra": ["Mumbai", "Pune", "Nagpur", "Nashik", "Aurangabad", "Solapur", "Amravati", "Kolhapur", "Sangli", "Satara"],
+  "Manipur": ["Imphal", "Thoubal", "Bishnupur", "Churachandpur"],
+  "Meghalaya": ["Shillong", "Tura", "Nongstoin", "Williamnagar"],
+  "Mizoram": ["Aizawl", "Lunglei", "Saiha", "Champhai"],
+  "Nagaland": ["Kohima", "Dimapur", "Mokokchung", "Tuensang"],
+  "Odisha": ["Bhubaneswar", "Cuttack", "Rourkela", "Berhampur", "Sambalpur", "Puri"],
+  "Punjab": ["Ludhiana", "Amritsar", "Jalandhar", "Patiala", "Bathinda", "Mohali", "Pathankot"],
+  "Rajasthan": ["Jaipur", "Jodhpur", "Kota", "Bikaner", "Udaipur", "Ajmer", "Bhilwara", "Alwar"],
+  "Sikkim": ["Gangtok", "Namchi", "Gyalshing", "Mangan"],
+  "Tamil Nadu": ["Chennai", "Coimbatore", "Madurai", "Tiruchirappalli", "Salem", "Tirunelveli", "Erode", "Vellore", "Thoothukudi"],
+  "Telangana": ["Hyderabad", "Warangal", "Nizamabad", "Khammam", "Karimnagar", "Ramagundam"],
+  "Tripura": ["Agartala", "Udaipur", "Dharmanagar", "Kailashahar"],
+  "Uttar Pradesh": ["Lucknow", "Kanpur", "Ghaziabad", "Agra", "Varanasi", "Meerut", "Prayagraj", "Bareilly", "Aligarh", "Moradabad", "Saharanpur", "Gorakhpur", "Noida"],
+  "Uttarakhand": ["Dehradun", "Haridwar", "Roorkee", "Haldwani", "Rishikesh", "Kashipur"],
+  "West Bengal": ["Kolkata", "Howrah", "Durgapur", "Asansol", "Siliguri", "Bardhaman", "Malda", "Baharampur"],
+  // Union Territories
+  "Andaman and Nicobar Islands": ["Port Blair"],
+  "Chandigarh": ["Chandigarh"],
+  "Dadra and Nagar Haveli and Daman and Diu": ["Daman", "Silvassa"],
+  "Delhi": ["New Delhi", "North Delhi", "South Delhi", "East Delhi", "West Delhi", "Central Delhi"],
+  "Jammu and Kashmir": ["Srinagar", "Jammu", "Anantnag", "Baramulla"],
+  "Ladakh": ["Leh", "Kargil"],
+  "Lakshadweep": ["Kavaratti"],
+  "Puducherry": ["Puducherry", "Karaikal", "Mahe", "Yanam"]
+};
+
+/* ============================== INDIA WEATHER PRESETS (fallback) ============================== */
+const WEATHER_PRESETS = {
+  "New Delhi":      {temp:31, hum:48, rain:780,  lat:28.61, lon:77.20, region:'subtropical', climate:'warm_moderate', label:'New Delhi, India'},
+  "North Delhi":    {temp:30, hum:50, rain:750,  lat:28.70, lon:77.10, region:'subtropical', climate:'warm_moderate', label:'North Delhi, India'},
+  "South Delhi":    {temp:31, hum:47, rain:800,  lat:28.50, lon:77.20, region:'subtropical', climate:'warm_moderate', label:'South Delhi, India'},
+  "East Delhi":     {temp:31, hum:49, rain:770,  lat:28.63, lon:77.30, region:'subtropical', climate:'warm_moderate', label:'East Delhi, India'},
+  "West Delhi":     {temp:31, hum:48, rain:760,  lat:28.65, lon:77.05, region:'subtropical', climate:'warm_moderate', label:'West Delhi, India'},
+  "Central Delhi":  {temp:31, hum:48, rain:780,  lat:28.61, lon:77.21, region:'subtropical', climate:'warm_moderate', label:'Central Delhi, India'},
+  "Mumbai":         {temp:30, hum:74, rain:2400, lat:19.08, lon:72.88, region:'tropical',    climate:'hot_wet',       label:'Mumbai, India'},
+  "Pune":           {temp:26, hum:65, rain:950,  lat:18.52, lon:73.86, region:'tropical',    climate:'warm_moderate', label:'Pune, India'},
+  "Nagpur":         {temp:30, hum:58, rain:1200, lat:21.15, lon:79.09, region:'tropical',    climate:'hot_wet',       label:'Nagpur, India'},
+  "Chennai":        {temp:32, hum:70, rain:1400, lat:13.08, lon:80.27, region:'tropical',    climate:'hot_wet',       label:'Chennai, India'},
+  "Kolkata":        {temp:30, hum:72, rain:1700, lat:22.57, lon:88.36, region:'tropical',    climate:'hot_wet',       label:'Kolkata, India'},
+  "Bengaluru":      {temp:25, hum:62, rain:950,  lat:12.97, lon:77.59, region:'subtropical', climate:'warm_moderate', label:'Bengaluru, India'},
+  "Hyderabad":      {temp:30, hum:52, rain:800,  lat:17.39, lon:78.49, region:'subtropical', climate:'warm_moderate', label:'Hyderabad, India'},
+  "Jaipur":         {temp:33, hum:38, rain:550,  lat:26.91, lon:75.79, region:'arid',        climate:'hot_dry',       label:'Jaipur, India'},
+  "Ahmedabad":      {temp:32, hum:45, rain:800,  lat:23.02, lon:72.57, region:'arid',        climate:'hot_dry',       label:'Ahmedabad, India'},
+  "Surat":          {temp:31, hum:68, rain:1200, lat:21.17, lon:72.83, region:'tropical',    climate:'hot_wet',       label:'Surat, India'},
+  "Lucknow":        {temp:29, hum:58, rain:950,  lat:26.85, lon:80.95, region:'subtropical', climate:'warm_moderate', label:'Lucknow, India'},
+  "Kanpur":         {temp:28, hum:60, rain:900,  lat:26.45, lon:80.33, region:'subtropical', climate:'warm_moderate', label:'Kanpur, India'},
+  "Bhopal":         {temp:28, hum:55, rain:1100, lat:23.26, lon:77.41, region:'subtropical', climate:'warm_moderate', label:'Bhopal, India'},
+  "Indore":         {temp:27, hum:58, rain:1050, lat:22.72, lon:75.86, region:'subtropical', climate:'warm_moderate', label:'Indore, India'},
+  "Visakhapatnam":  {temp:30, hum:75, rain:1150, lat:17.69, lon:83.22, region:'tropical',    climate:'hot_wet',       label:'Visakhapatnam, India'},
+  "Kochi":          {temp:30, hum:78, rain:3000, lat:9.93,  lon:76.27, region:'tropical',    climate:'hot_wet',       label:'Kochi, India'},
+  "Coimbatore":     {temp:28, hum:65, rain:700,  lat:11.02, lon:76.96, region:'tropical',    climate:'warm_moderate', label:'Coimbatore, India'},
+  "Guwahati":       {temp:26, hum:75, rain:1700, lat:26.14, lon:91.74, region:'tropical',    climate:'hot_wet',       label:'Guwahati, India'},
+  "Patna":          {temp:28, hum:65, rain:1100, lat:25.59, lon:85.14, region:'subtropical', climate:'warm_moderate', label:'Patna, India'},
+  "Raipur":         {temp:30, hum:60, rain:1300, lat:21.25, lon:81.63, region:'tropical',    climate:'hot_wet',       label:'Raipur, India'},
+  "Ranchi":         {temp:25, hum:68, rain:1400, lat:23.34, lon:85.31, region:'subtropical', climate:'warm_moderate', label:'Ranchi, India'},
+  "Bhubaneswar":    {temp:31, hum:70, rain:1500, lat:20.30, lon:85.82, region:'tropical',    climate:'hot_wet',       label:'Bhubaneswar, India'},
+  "Thiruvananthapuram":{temp:29, hum:76, rain:1800, lat:8.52,  lon:76.94, region:'tropical',    climate:'hot_wet',       label:'Thiruvananthapuram, India'},
+  "Chandigarh":     {temp:27, hum:55, rain:1050, lat:30.73, lon:76.78, region:'subtropical', climate:'warm_moderate', label:'Chandigarh, India'},
+  "Shimla":         {temp:15, hum:65, rain:1400, lat:31.10, lon:77.17, region:'temperate',   climate:'cool_moist',    label:'Shimla, India'},
+  "Dehradun":       {temp:24, hum:65, rain:2100, lat:30.32, lon:78.03, region:'subtropical', climate:'warm_moderate', label:'Dehradun, India'},
+  "Srinagar":       {temp:14, hum:55, rain:700,  lat:34.08, lon:74.80, region:'temperate',   climate:'cool_moist',    label:'Srinagar, India'},
+  "Leh":            {temp:8,  hum:30, rain:100,  lat:34.15, lon:77.58, region:'mountain',    climate:'cold_dry',      label:'Leh, India'},
+  "Port Blair":     {temp:29, hum:80, rain:3100, lat:11.67, lon:92.73, region:'tropical',    climate:'hot_wet',       label:'Port Blair, India'}
+};
+
+const SOIL_PRESETS = { // fallback sand/silt/clay/phh2o/nitrogen(g/kg) by region
+  tropical:   {sand:38, silt:27, clay:35, ph:6.3, n_gkg:0.95},
+  subtropical:{sand:45, silt:30, clay:25, ph:6.6, n_gkg:0.85},
+  temperate:  {sand:35, silt:42, clay:23, ph:6.8, n_gkg:0.90},
+  arid:       {sand:72, silt:16, clay:12, ph:7.6, n_gkg:0.45},
+  mountain:   {sand:42, silt:33, clay:25, ph:5.8, n_gkg:1.05}
+};
+
+/* ============================== STATE ============================== */
+const state = {
+  lat:null, lon:null, placeLabel:'', region:'tropical', climate:'hot_wet',
+  temp:27, hum:null, rain:1100, ph:6.5,
+  sand:null, silt:null, clay:null, soilType:'loam',
+  N:85, P:50, K:70, weatherLive:false, soilLive:false, nLive:false
+};
+const $ = id => document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ============================== NOTICES / PILLS ============================== */
+function notice(kind,msg){
+  const el = kind==='ok'?$('noticeOk'):kind==='warn'?$('noticeWarn'):$('noticeInfo');
+  el.textContent = msg; el.classList.add('show');
+  const others = [$('noticeInfo'),$('noticeOk'),$('noticeWarn')].filter(x=>x!==el);
+  others.forEach(o=>{o.classList.remove('show');o.textContent='';});
+}
+function setPill(id,mode,text){ const p=$(id); p.className='pill '+(mode==='live'?'live':mode==='warn'?'warn':''); p.textContent=text; }
+
+/* ============================== REGION / CLIMATE DERIVATION ============================== */
+function deriveRegionClimate(lat, temp, hum, rain){
+  const a = Math.abs(lat ?? 20);
+  let region, climate;
+  if (a < 12) region='tropical';
+  else if (a < 23.5) region = rain < 650 ? 'arid' : 'subtropical';
+  else if (a < 38) region='temperate';
+  else if (a < 52) region='temperate';
+  else region='mountain';
+  if (lat !== null && Math.abs(lat) > 35 && a < 48 && temp < 12) region='mountain';
+  if (temp >= 26 && rain >= 1200) climate='hot_wet';
+  else if (temp >= 26) climate='hot_dry';
+  else if (temp >= 18) climate='warm_moderate';
+  else if (temp >= 10) climate='cool_moist';
+  else climate='cold_dry';
+  if (hum !== null){ if (hum>70 && temp>=24) climate='hot_wet'; if (hum<40 && temp>=24) climate='hot_dry'; }
+  return {region, climate};
+}
+function seasonFor(lat, month){
+  const m = month ?? new Date().getMonth()+1;
+  const north = (lat ?? 20) >= 0;
+  const mm = north ? m : ((m+5)%12)+1;
+  if (mm>=6 && mm<=9) return 'monsoon';
+  if (mm>=12 || mm<=2) return 'winter';
+  if (mm>=3 && mm<=5) return 'spring';
+  if (mm>=10 && mm<=11) return 'autumn';
+  return 'summer';
+}
+function renderDerived(){
+  const s = seasonFor(state.lat);
+  $('derivedTags').innerHTML =
+    `<span class="tag">🌍 Region: <b>${state.region}</b></span>`+
+    `<span class="tag">🌤️ Climate: <b>${state.climate.replace('_',' ')}</b></span>`+
+    `<span class="tag">📅 Season: <b>${s}</b></span>`+
+    (state.placeLabel?`<span class="tag">📍 ${state.placeLabel}</span>`:'');
+}
+
+/* ============================== SOIL CLASSIFICATION ============================== */
+function classifySoil(sand,silt,clay){
+  const total=(sand+silt+clay)||1; const S=sand/total*100, Si=silt/total*100, C=clay/total*100;
+  if (S>=70) return 'sandy';
+  if (C>=40) return 'clay';
+  if (Si>=50) return 'silt';
+  if (C>=30 && S<45) return 'clay';
+  if (S>=50 && C<20) return 'sandy';
+  return 'loam';
+}
+function renderSoil(){
+  if (state.sand===null) return;
+  $('sandVal').textContent = Math.round(state.sand)+'%';
+  $('siltVal').textContent = Math.round(state.silt)+'%';
+  $('clayVal').textContent = Math.round(state.clay)+'%';
+  $('sandFill').style.width = clamp(state.sand,0,100)+'%';
+  $('siltFill').style.width = clamp(state.silt,0,100)+'%';
+  $('clayFill').style.width = clamp(state.clay,0,100)+'%';
+}
+function applySoil(sand,silt,clay,ph, nitrogen_gkg, live){
+  state.sand=sand; state.silt=silt; state.clay=clay; state.soilLive=live;
+  if (typeof ph==='number' && !isNaN(ph)) setPh(clamp(ph,4,9), false);
+  state.soilType = classifySoil(sand,silt,clay);
+  $('soilTypeSelect').value = state.soilType;
+  renderSoil(); renderPresets();
+  if (live && typeof nitrogen_gkg==='number'){
+    const nPpm = clamp(Math.round(nitrogen_gkg*90), 5, 300); // g/kg total N -> plant-available ppm estimate
+    setNPK(nPpm, state.P, state.K, true);
+    state.nLive=true;
+    setPill('pillN','live','Nitrogen: live from SoilGrids ('+nPpm+' ppm)');
+    $('soilSourceTag').textContent='live SoilGrids'; $('soilSourceTag').className='source-tag src-live';
+    setPill('pillSoil','live','Soil: live (SoilGrids)');
+  } else {
+    state.nLive=false;
+    setPill('pillN','','Nitrogen: using preset');
+    const tag=$('soilSourceTag'); tag.textContent='preset fallback'; tag.className='source-tag src-fallback';
+    setPill('pillSoil','warn','Soil: preset fallback');
+  }
+  onAnyChange(false);
+}
+
+/* ============================== NPK / pH UI ============================== */
+function setNPK(n,p,k,fromSoil){
+  state.N=n; state.P=p; state.K=k;
+  $('nSlider').value=n; $('pSlider').value=p; $('kSlider').value=k;
+  $('nVal').textContent=n; $('pVal').textContent=p; $('kVal').textContent=k;
+  renderPresets(fromSoil);
+}
+function setPh(v, syncSelect=true){
+  state.ph = Math.round(v*10)/10;
+  $('phSlider').value = state.ph;
+  $('phVal').textContent = state.ph.toFixed(1);
+  $('phMarker').style.left = ((state.ph-4)/5*100)+'%';
+  $('phClass').textContent = state.ph<5?'strongly acidic':state.ph<5.8?'acidic':state.ph<=7.3?'neutral':state.ph<=7.9?'slightly alkaline':'alkaline';
+  if (syncSelect){
+    const sel=$('phSelect'); let best=6.5,bd=1e9;
+    [...sel.options].forEach(o=>{const d=Math.abs(parseFloat(o.value)-state.ph); if(d<bd){bd=d;best=parseFloat(o.value);}});
+    sel.value=String(best);
+  }
+}
+function renderPresets(fromSoil=false){
+  const box=$('npkPresets'); box.innerHTML='';
+  Object.entries(SOIL_NPK_PRESETS).forEach(([key,pr])=>{
+    const b=document.createElement('button'); b.type='button'; b.className='chip'+(state.soilType===key?' active':'');
+    b.textContent = key==='loam'?'🌱 Loam preset':key==='clay'?'🧱 Clay preset':key==='sandy'?'🏖️ Sandy preset':key==='silt'?'🌫️ Silt preset':'🍂 Peaty preset';
+    b.onclick=()=>{ applyPreset(key); };
+    box.appendChild(b);
+  });
+  if (fromSoil) return;
+}
+function applyPreset(soilType){
+  $('soilTypeSelect').value = soilType; state.soilType=soilType;
+  const pr = SOIL_NPK_PRESETS[soilType];
+  setNPK(pr.N, pr.P, pr.K);
+  state.nLive=false; setPill('pillN','','Nitrogen: '+soilType+' preset ('+pr.N+' ppm)');
+  notice('info', `Applied the ${pr.label} preset — N ${pr.N} · P ${pr.P} · K ${pr.K} ppm. Fine-tune with the sliders if you have a soil-test report.`);
+  onAnyChange(true);
+}
+
+/* ============================== SCORING (mirrors your Python generator) ============================== */
+function rangeScore(v,[lo,hi]){
+  const mid=(lo+hi)/2, span=(hi-lo)||1;
+  return clamp(1-Math.abs(v-mid)/span,0,1);
+}
+function scoreCrops(f){
+  const out=[];
+  for (const [name,pr] of Object.entries(CROP_PROFILES)){
+    const t=rangeScore(f.temp,pr.temp), r=rangeScore(f.rain,pr.rain), ph=rangeScore(f.ph,pr.ph);
+    const n=rangeScore(f.N,pr.N), p=rangeScore(f.P,pr.P), k=rangeScore(f.K,pr.K);
+    const regionScore = pr.regions.includes(f.region)?0.9:0.6;
+    const season = seasonFor(f.lat);
+    const seasonScore = pr.season===season?0.85:0.65;
+    const raw=(t*0.15+r*0.25+ph*0.10+n*0.10+p*0.10+k*0.10+regionScore*0.15+seasonScore*0.05)*pr.yieldF;
+    const suit = clamp(Math.round(raw*118), 4, 97); // calibrated to a readable 0–100 suitability scale
+    out.push({name, suit, raw, demand:pr.demand, demandLabel:pr.demandLabel, emoji:pr.emoji,
+      factors:{temp:t, rain:r, ph:ph, N:n, P:p, K:k, region:regionScore, season:seasonScore}});
+  }
+  out.sort((a,b)=>b.suit-a.suit);
+  return out;
+}
+function whyText(crop, f){
+  const bits=[];
+  const pr=CROP_PROFILES[crop.name], fc=crop.factors;
+  if (fc.temp>0.75) bits.push(`temperature ${f.temp}°C fits its ${pr.temp[0]}–${pr.temp[1]}°C range`);
+  else if (fc.temp<0.4) bits.push(`temperature ${f.temp}°C is a stretch (ideal ${pr.temp[0]}–${pr.temp[1]}°C)`);
+  if (fc.rain>0.75) bits.push(`rainfall ${f.rain} mm matches its ${pr.rain[0]}–${pr.rain[1]} mm need`);
+  else if (fc.rain<0.4) bits.push(`rainfall ${f.rain} mm vs ideal ${pr.rain[0]}–${pr.rain[1]} mm — irrigation may be needed`);
+  if (fc.ph>0.75) bits.push(`pH ${f.ph.toFixed(1)} is in range`);
+  else bits.push(`pH ${f.ph.toFixed(1)} is off its ideal ${pr.ph[0]}–${pr.ph[1]}`);
+  const npkWeak=[]; if(fc.N<0.45)npkWeak.push('N'); if(fc.P<0.45)npkWeak.push('P'); if(fc.K<0.45)npkWeak.push('K');
+  if (npkWeak.length) bits.push(`boost ${npkWeak.join(', ')} a little for best yield`);
+  return bits.join(' · ') + '.';
+}
+function demandClass(d){ return d>=0.8?'d-high':d>=0.65?'d-med':'d-low'; }
+function recommend(){
+  const f={ temp:state.temp, rain:state.rain, ph:state.ph, N:state.N, P:state.P, K:state.K, region:state.region, lat:state.lat };
+  const ranked=scoreCrops(f);
+  const top3=ranked.slice(0,3);
+  const labels=['#1 Best match','Runner-up','Third pick'];
+  const classes=['top','second','third'];
+  $('resultsArea').innerHTML = `<div class="crop-grid">${top3.map((c,i)=>`
+    <div class="crop-card ${classes[i]}">
+      <div class="rank">${labels[i]}</div>
+      <div class="emoji">${c.emoji}</div>
+      <div class="crop-name">${c.name}</div>
+      <div class="suit">${c.suit}<small> % suitability</small></div>
+      <div class="bar"><div style="width:${c.suit}%"></div></div>
+      <div class="crop-meta">
+        🌡️ <b>${f.temp}°C</b> · 🌧️ <b>${f.rain} mm</b> · 🧪 pH <b>${f.ph.toFixed(1)}</b><br>
+        N <b>${f.N}</b> · P <b>${f.P}</b> · K <b>${f.K}</b> ppm · ${state.soilType} soil · ${f.region}
+      </div>
+      <span class="demand ${demandClass(c.demand)}">📈 Market demand: ${c.demandLabel} (${Math.round(c.demand*100)}%)</span>
+      <div class="why">${whyText(c,f)}</div>
+    </div>`).join('')}</div>`;
+  $('resultContext').textContent = `Based on ${state.placeLabel?state.placeLabel+' · ':''}${f.temp}°C, ${f.rain} mm rain, pH ${f.ph.toFixed(1)}, NPK ${f.N}/${f.P}/${f.K} — move any slider and this updates instantly.`;
+  return top3;
+}
+let hasRecommended=false;
+function onAnyChange(recalc){
+  renderDerived();
+  if (hasRecommended || recalc) recommend();
+}
+
+/* ============================== FALLBACK HELPERS ============================== */
+function findWeatherPreset(city){
+  const c=(city||'').trim().toLowerCase();
+  if (!c) return null;
+  for (const [k,v] of Object.entries(WEATHER_PRESETS)){
+    if (c.includes(k.toLowerCase()) || k.toLowerCase().includes(c)) return v;
+  }
+  return null;
+}
+function applyWeatherFallback(cityRaw){
+  const base = cityRaw ? findWeatherPreset(cityRaw) : null;
+  const p = base || {temp:27,hum:62,rain:1150,lat:28.6,lon:77.2,region:'subtropical',climate:'warm_moderate',label:cityRaw||'Your area (preset)'};
+  state.lat=p.lat; state.lon=p.lon; state.placeLabel=p.label;
+  state.temp=Math.round(p.temp); state.hum=p.hum; state.rain=p.rain; state.weatherLive=false;
+  const rc=deriveRegionClimate(p.lat,p.temp,p.hum,p.rain);
+  state.region=rc.region; state.climate=rc.climate;
+  syncWeatherUI();
+  const sp=SOIL_PRESETS[state.region]||SOIL_PRESETS.subtropical;
+  applySoil(sp.sand,sp.silt,sp.clay,sp.ph,sp.n_gkg,false);
+  if (!state.nLive){ const pr=SOIL_NPK_PRESETS[state.soilType]; setNPK(pr.N,pr.P,pr.K); }
+  setPill('pillWeather','warn','Weather: preset fallback');
+  notice('warn', `Live weather could not be reached (the preview may block external network calls). Showing realistic preset data for ${p.label} instead — everything still works: adjust the sliders and recommendations update instantly.`);
+  renderDerived(); recommend(); hasRecommended=true;
+}
+function syncWeatherUI(){
+  $('stTemp').textContent = state.temp+'°';
+  $('stTempS').textContent = state.weatherLive?'live °C':'preset °C';
+  $('stHum').textContent = state.hum===null?'—':state.hum+'%';
+  $('stRain').textContent = state.rain+'';
+  $('tempSlider').value = state.temp; $('tempVal').textContent = state.temp;
+}
+
+/* ============================== LIVE FETCHERS ============================== */
+async function fetchJSON(url, ms=12000){
+  const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),ms);
+  try{ const r=await fetch(url,{signal:ac.signal}); clearTimeout(t); if(!r.ok) throw new Error('HTTP '+r.status); return await r.json(); }
+  finally{ clearTimeout(t); }
+}
+async function fetchWeatherLive(lat,lon){
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation&daily=precipitation_sum&timezone=auto&forecast_days=7`;
+  const d=await fetchJSON(url);
+  const cur=d.current||{};
+  const temp=Math.round((cur.temperature_2m ?? 27)*10)/10;
+  const hum=Math.round(cur.relative_humidity_2m ?? 60);
+  let dailyRain=0;
+  if (d.daily && Array.isArray(d.daily.precipitation_sum)) dailyRain=d.daily.precipitation_sum.reduce((a,b)=>a+(b||0),0);
+  const a=Math.abs(lat);
+  let annual;
+  if (a<12) annual=clamp(Math.round(1600+dailyRain*28),900,3200);
+  else if (a<23.5) annual=clamp(Math.round(1050+dailyRain*24),500,2400);
+  else if (a<38) annual=clamp(Math.round(750+dailyRain*20),350,1600);
+  else annual=clamp(Math.round(650+dailyRain*16),300,1400);
+  state.temp=temp; state.hum=hum; state.rain=annual; state.weatherLive=true;
+  const rc=deriveRegionClimate(lat,temp,hum,annual);
+  state.region=rc.region; state.climate=rc.climate;
+  syncWeatherUI(); renderDerived();
+  setPill('pillWeather','live','Weather: LIVE (Open-Meteo)');
+  return {temp,hum,annual};
+}
+async function fetchSoilLive(lat,lon){
+  const d=await fetchJSON(`https://pixelgust.com/v1/soil?lat=${lat}&lon=${lon}`,15000);
+  const s=d.soil||{};
+  const pick=(obj)=>{ if(!obj||typeof obj!=='object')return null; const ks=['0-5cm','5-15cm','15-30cm','0-30cm']; for(const k of ks){ if(typeof obj[k]==='number')return obj[k]; } const first=Object.values(obj).find(v=>typeof v==='number'); return first??null; };
+  const sand=pick(s.sand), silt=pick(s.silt), clay=pick(s.clay), ph=pick(s.phh2o), nit=pick(s.nitrogen);
+  if (sand===null||silt===null||clay===null) throw new Error('Soil data incomplete');
+  applySoil(sand,silt,clay, ph!==null?ph:state.ph, nit, true);
+  return {sand,silt,clay,ph,nit};
+}
+async function resolveCity(city){
+  const q=encodeURIComponent(city);
+  const d=await fetchJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${q}&count=1&language=en&format=json`);
+  const r=d.results&&d.results[0];
+  if(!r) throw new Error('Place not found');
+  return {lat:r.latitude, lon:r.longitude, label:`${r.name}${r.country_code?' · '+r.country_code:''}${r.admin1?' · '+r.admin1:''}`};
+}
+async function runFetch(){
+  const city=$('citySelect').value;
+  $('fetchLoading').classList.add('show');
+  // GPS path: coords already set
+  if (state.lat!==null && state.lon!==null && !city){
+    try{
+      const w=await fetchWeatherLive(state.lat,state.lon);
+      let soilMsg='';
+      try{ const s=await fetchSoilLive(state.lat,state.lon); soilMsg=`SoilGrids: sand ${Math.round(s.sand)}% · silt ${Math.round(s.silt)}% · clay ${Math.round(s.clay)}% → ${state.soilType} soil, pH ${state.ph.toFixed(1)}.`; }
+      catch(e){ const sp=SOIL_PRESETS[state.region]||SOIL_PRESETS.subtropical; applySoil(sp.sand,sp.silt,sp.clay,sp.ph,sp.n_gkg,false); soilMsg='Soil API was blocked — using regional soil preset.'; }
+      notice('ok',`✅ Live weather for ${state.placeLabel||'your location'}: ${w.temp}°C, humidity ${w.hum}%, rainfall est. ${w.annual} mm/year. ${soilMsg}`);
+    }catch(e){ applyWeatherFallback(state.placeLabel); }
+    $('fetchLoading').classList.remove('show'); return;
+  }
+  if (!city){ notice('warn','Please type a city name first (e.g. Delhi) — or press 🎯 GPS to use your current location.'); $('fetchLoading').classList.remove('show'); return; }
+  let coords=null;
+  try{ coords=await resolveCity(city); }
+  catch(e){ coords=null; }
+  if (!coords){
+    $('fetchLoading').classList.remove('show');
+    applyWeatherFallback(city);
+    return;
+  }
+  state.lat=coords.lat; state.lon=coords.lon; state.placeLabel=coords.label;
+  $('geoResult').textContent=`📍 ${coords.label} — ${coords.lat.toFixed(2)}, ${coords.lon.toFixed(2)}`;
+  try{
+    const w=await fetchWeatherLive(coords.lat,coords.lon);
+    let soilMsg='';
+    try{ const s=await fetchSoilLive(coords.lat,coords.lon); soilMsg=`SoilGrids: sand ${Math.round(s.sand)}% · silt ${Math.round(s.silt)}% · clay ${Math.round(s.clay)}% → ${state.soilType} soil, pH ${state.ph.toFixed(1)}${state.nLive?', nitrogen pre-filled':''}.`; }
+    catch(e){ const sp=SOIL_PRESETS[state.region]||SOIL_PRESETS.subtropical; applySoil(sp.sand,sp.silt,sp.clay,sp.ph,sp.n_gkg,false); if(!state.nLive){const pr=SOIL_NPK_PRESETS[state.soilType]; setNPK(pr.N,pr.P,pr.K);} soilMsg='Soil API was blocked — using regional soil preset.'; }
+    notice('ok',`✅ Live data for ${coords.label}: ${w.temp}°C, humidity ${w.hum}%, rainfall est. ${w.annual} mm/year. ${soilMsg} Now press “Recommend Crops”.`);
+  }catch(e){
+    applyWeatherFallback(city);
+  }
+  $('fetchLoading').classList.remove('show');
+}
+
+/* ============================== WIRING ============================== */
+$('nSlider').addEventListener('input',e=>{ state.N=+e.target.value; $('nVal').textContent=state.N; state.nLive=false; setPill('pillN','','Nitrogen: manual ('+state.N+' ppm)'); onAnyChange(false); });
+$('pSlider').addEventListener('input',e=>{ state.P=+e.target.value; $('pVal').textContent=state.P; onAnyChange(false); });
+$('kSlider').addEventListener('input',e=>{ state.K=+e.target.value; $('kVal').textContent=state.K; onAnyChange(false); });
+$('tempSlider').addEventListener('input',e=>{ state.temp=+e.target.value; $('tempVal').textContent=state.temp; $('stTemp').textContent=state.temp+'°'; const rc=deriveRegionClimate(state.lat,state.temp,state.hum,state.rain); state.region=rc.region; state.climate=rc.climate; onAnyChange(false); });
+$('phSlider').addEventListener('input',e=>{ setPh(+e.target.value); onAnyChange(false); });
+$('phSelect').addEventListener('change',e=>{ setPh(parseFloat(e.target.value),false); notice('info',`Soil pH override set to ${state.ph.toFixed(1)} (${$('phClass').textContent}).`); onAnyChange(true); });
+$('soilTypeSelect').addEventListener('change',e=>{ applyPreset(e.target.value); });
+$('presetBtn').addEventListener('click',()=>applyPreset(state.soilType));
+$('fetchBtn').addEventListener('click',runFetch);
+$('recommendBtn').addEventListener('click',()=>{ hasRecommended=true; recommend(); $('resultsArea').scrollIntoView({behavior:'smooth',block:'nearest'}); });
+$('cityInput').addEventListener('keydown',e=>{ if(e.key==="Enter"){ e.preventDefault(); runFetch(); } });
+$('gpsBtn').addEventListener('click',()=>{
+  if(!navigator.geolocation){ notice('warn','GPS is not available in this browser — type your city name instead.'); return; }
+  $('geoLoading').classList.add('show');
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    $('geoLoading').classList.remove('show');
+    state.lat=pos.coords.latitude; state.lon=pos.coords.longitude;
+    state.placeLabel=`${state.lat.toFixed(2)}, ${state.lon.toFixed(2)}`;
+    $('geoResult').textContent=`📍 GPS: ${state.lat.toFixed(4)}, ${state.lon.toFixed(4)} — fetching weather & soil…`;
+    $('cityInput').value='';
+    await runFetch();
+  },err=>{ $('geoLoading').classList.remove('show'); notice('warn','Could not get your GPS location ('+err.message+'). Type your city name instead — e.g. Delhi, Mumbai, Punjab.'); });
+});
+
+/* ============================== INIT ============================== */
+(function init(){
+  setPh(6.5); setNPK(85,50,70);
+  const sp=SOIL_PRESETS.tropical;
+  state.sand=sp.sand; state.silt=sp.silt; state.clay=sp.clay; state.soilType=classifySoil(sp.sand,sp.silt,sp.clay);
+  $('soilTypeSelect').value=state.soilType; renderSoil(); renderPresets();
+  syncWeatherUI(); renderDerived();
+
+  // Wire India state/city dropdowns
+  const stateSelect=$('stateSelect');
+  const citySelect=$('citySelect');
+  for (const st of Object.keys(INDIA_STATES)){
+    const opt=document.createElement('option'); opt.value=st; opt.textContent=st;
+    stateSelect.appendChild(opt);
+  }
+  function populateCities(state){
+    citySelect.innerHTML='';
+    const cities=INDIA_STATES[state]||[];
+    cities.forEach(c=>{ const opt=document.createElement('option'); opt.value=c; opt.textContent=c; citySelect.appendChild(opt); });
+    citySelect.disabled=false;
+  }
+  stateSelect.addEventListener('change',e=>{ populateCities(e.target.value); });
+  populateCities('Tamil Nadu'); // default selection
+
+  $('cityInput').addEventListener('keydown',e=>{ if(e.key==="Enter"){ e.preventDefault(); runFetch(); } });
+
+  notice('info','👋 Welcome! Select your state and city in India, then press "Fetch Live Weather & Soil" — or press "Recommend Crops" right away to see results from the presets. Everything updates live as you move the sliders.');
+})();
+</script>
+</body>
+</html>
